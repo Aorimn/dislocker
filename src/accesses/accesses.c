@@ -321,11 +321,14 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 	}
 	else
 	{
+#if 0
+		/* FIXME there is no example for this function with argc > 0 */
 		Data_Get_Struct(
 			argv[0],
 			datum_vmk_t,
 			vmk_datum
 		);
+#endif
 	}
 
 	/* Get the FVEK */
@@ -347,20 +350,26 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 
 
 
-static void rb_cDislockerAccesses_free(rb_dis_access_t dis_accesses)
+static void rb_cDislockerAccesses_free(void *data)
 {
+	rb_dis_access_t dis_accesses = data;
 	if(dis_accesses)
 		dis_free(dis_accesses);
 }
+
+static const rb_data_type_t rb_accesses_datatype = {
+       .wrap_struct_name = "Dislocker::Accesses",
+       { .dfree = rb_cDislockerAccesses_free, }
+};
+
 
 static VALUE rb_cDislockerAccesses_alloc(VALUE klass)
 {
 	rb_dis_access_t dis_accesses = NULL;
 
-	return Data_Wrap_Struct(
+	return TypedData_Wrap_Struct(
 		klass,
-		NULL,
-		rb_cDislockerAccesses_free,
+		&rb_accesses_datatype,
 		dis_accesses
 	);
 }
@@ -369,9 +378,10 @@ static VALUE rb_cDislockerAccesses_init(VALUE self, VALUE rb_dis_meta)
 {
 	rb_dis_access_t dis_accesses = dis_malloc(sizeof(struct _rb_dis_access));
 
-	Data_Get_Struct(
+	TypedData_Get_Struct(
 		rb_dis_meta,
 		struct _dis_metadata,
+		ptr_rb_metadata_datatype,
 		dis_accesses->metadata
 	);
 

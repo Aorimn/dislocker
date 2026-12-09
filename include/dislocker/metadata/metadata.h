@@ -44,7 +44,10 @@ typedef uint16_t version_t;
 typedef struct _dis_metadata* dis_metadata_t;
 
 
-
+#ifdef _HAVE_RUBY
+#include "dislocker/ruby.h"
+extern const rb_data_type_t *ptr_rb_metadata_datatype;
+#endif
 
 
 /*

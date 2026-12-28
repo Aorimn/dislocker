@@ -1387,8 +1387,9 @@ static VALUE rb_cDislockerMetadataDatum_to_s(VALUE self)
 }
 
 
-static void rb_cDislockerMetadataDatum_free(rb_dis_datum_t rb_datum)
+static void rb_cDislockerMetadataDatum_free(void *data)
 {
+	rb_dis_datum_t rb_datum = data;
 	if(rb_datum)
 	{
 		if(rb_datum->need_free)
@@ -1397,14 +1398,18 @@ static void rb_cDislockerMetadataDatum_free(rb_dis_datum_t rb_datum)
 	}
 }
 
+static const rb_data_type_t rb_datum_datatype = {
+	.wrap_struct_name = "Dislocker::Datum",
+	{ .dfree = rb_cDislockerMetadataDatum_free, }
+};
+
 static VALUE rb_cDislockerMetadataDatum_alloc(VALUE klass)
 {
 	rb_dis_datum_t datum = NULL;
 
-	return Data_Wrap_Struct(
+	return TypedData_Wrap_Struct(
 		klass,
-		NULL,
-		rb_cDislockerMetadataDatum_free,
+		&rb_datum_datatype,
 		datum
 	);
 }

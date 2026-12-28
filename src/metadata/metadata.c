@@ -1464,8 +1464,9 @@ static VALUE rb_cDislockerMetadata_has_clearkey(VALUE self)
 }
 
 
-static void rb_cDislockerMetadata_free(dis_metadata_t dis_meta)
+static void rb_cDislockerMetadata_free(void *data)
 {
+	dis_metadata_t dis_meta = data;
 	dis_close(dis_meta->cfg->fve_fd);
 	if(dis_metadata_destroy(dis_meta) != DIS_RET_SUCCESS)
 	{
@@ -1476,14 +1477,20 @@ static void rb_cDislockerMetadata_free(dis_metadata_t dis_meta)
 	}
 }
 
+static const rb_data_type_t rb_metadata_datatype = {
+	.wrap_struct_name = "Dislocker::Metadata",
+	{ .dfree = rb_cDislockerMetadata_free, }
+};
+
+const rb_data_type_t *ptr_rb_metadata_datatype = &rb_metadata_datatype;
+
 static VALUE rb_cDislockerMetadata_alloc(VALUE klass)
 {
 	dis_metadata_t dis_meta = NULL;
 
-	return Data_Wrap_Struct(
+	return TypedData_Wrap_Struct(
 		klass,
-		NULL,
-		rb_cDislockerMetadata_free,
+		&rb_metadata_datatype,
 		dis_meta
 	);
 }

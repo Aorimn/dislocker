@@ -304,7 +304,7 @@ static VALUE rb_get_vmk_from_bekfile(VALUE self, VALUE rb_bekfile_path)
 	return save_ret_vmk(dis_accesses, vmk_datum);
 }
 
-static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
+static VALUE rb_get_fvek(VALUE self)
 {
 	datum_vmk_t* vmk_datum       = NULL;
 	void* fvek_datum             = NULL;
@@ -312,21 +312,10 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 	datum_header_safe_t header;
 	extern VALUE dis_rb_classes[DIS_RB_CLASS_MAX];
 
-	if(argc == 0)
-	{
-		if(dis_accesses->vmk == NULL)
-			rb_raise(rb_eRuntimeError, "Didn't retrieve the VMK and none given");
+	if(dis_accesses->vmk == NULL)
+		rb_raise(rb_eRuntimeError, "Didn't retrieve the VMK");
 
-		vmk_datum = dis_accesses->vmk;
-	}
-	else
-	{
-		Data_Get_Struct(
-			argv[0],
-			datum_vmk_t,
-			vmk_datum
-		);
-	}
+	vmk_datum = dis_accesses->vmk;
 
 	/* Get the FVEK */
 	if(!get_fvek(dis_accesses->metadata, vmk_datum, &fvek_datum))
@@ -347,20 +336,26 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 
 
 
-static void rb_cDislockerAccesses_free(rb_dis_access_t dis_accesses)
+static void rb_cDislockerAccesses_free(void *data)
 {
+	rb_dis_access_t dis_accesses = data;
 	if(dis_accesses)
 		dis_free(dis_accesses);
 }
+
+static const rb_data_type_t rb_accesses_datatype = {
+       .wrap_struct_name = "Dislocker::Accesses",
+       { .dfree = rb_cDislockerAccesses_free, }
+};
+
 
 static VALUE rb_cDislockerAccesses_alloc(VALUE klass)
 {
 	rb_dis_access_t dis_accesses = NULL;
 
-	return Data_Wrap_Struct(
+	return TypedData_Wrap_Struct(
 		klass,
-		NULL,
-		rb_cDislockerAccesses_free,
+		&rb_accesses_datatype,
 		dis_accesses
 	);
 }
@@ -369,9 +364,10 @@ static VALUE rb_cDislockerAccesses_init(VALUE self, VALUE rb_dis_meta)
 {
 	rb_dis_access_t dis_accesses = dis_malloc(sizeof(struct _rb_dis_access));
 
-	Data_Get_Struct(
+	TypedData_Get_Struct(
 		rb_dis_meta,
 		struct _dis_metadata,
+		ptr_rb_metadata_datatype,
 		dis_accesses->metadata
 	);
 
@@ -429,7 +425,7 @@ void Init_accesses(VALUE rb_mDislocker)
 		rb_cDislockerAccesses,
 		"fvek",
 		rb_get_fvek,
-		-1
+		0
 	);
 }
 #endif /* _HAVE_RUBY */

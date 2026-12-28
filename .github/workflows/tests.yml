@@ -94,52 +94,56 @@ jobs:
             done
 
   macos:
-    name: macOS (${{ matrix.crypto }})
+    name: macOS
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        crypto: [mbedtls, openssl]
+    # macOS runners are scarce, so a single job checks both crypto backends
     steps:
       - uses: actions/checkout@v5
 
       - name: Install dependencies
+        id: deps
         run: |
-          brew install pkgconf
+          brew install pkgconf openssl@3
           brew install --cask macfuse
-          if [ "${{ matrix.crypto }}" = "mbedtls" ]; then
-            # dislocker needs mbedTLS 3; the unversioned formula may be newer
-            if brew info mbedtls@3 >/dev/null 2>&1; then
-              CRYPTO_FORMULA=mbedtls@3
-            else
-              CRYPTO_FORMULA=mbedtls
-            fi
+          # dislocker needs mbedTLS 3; the unversioned formula may be newer
+          if brew info mbedtls@3 >/dev/null 2>&1; then
+            MBEDTLS_FORMULA=mbedtls@3
           else
-            CRYPTO_FORMULA=openssl@3
+            MBEDTLS_FORMULA=mbedtls
           fi
-          brew install "$CRYPTO_FORMULA"
-          echo "CMAKE_PREFIX_PATH=$(brew --prefix "$CRYPTO_FORMULA")" >> "$GITHUB_ENV"
+          brew install "$MBEDTLS_FORMULA"
+          echo "mbedtls=$(brew --prefix "$MBEDTLS_FORMULA")" >> "$GITHUB_OUTPUT"
+          echo "openssl=$(brew --prefix openssl@3)" >> "$GITHUB_OUTPUT"
           # macFUSE installs fuse3.pc outside of Homebrew's prefix
           echo "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig" >> "$GITHUB_ENV"
 
-      - name: Configure
-        run: cmake -S . -B build -DCRYPTO_BACKEND=${{ matrix.crypto }} -DWITH_RUBY=OFF
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Install
-        run: sudo cmake --install build
-
-      # dislocker-find needs the Ruby bindings, which are disabled on macOS
-      - name: Check installed binaries and man pages
-        run: |
+      - name: Build, test and install (mbedtls)
+        env:
+          CRYPTO: mbedtls
+          CMAKE_PREFIX_PATH: ${{ steps.deps.outputs.mbedtls }}
+        run: &macos-check |
+          # Don't let files installed for another backend satisfy the checks
+          for manifest in build-*/install_manifest.txt; do
+            if [ -f "$manifest" ]; then
+              xargs sudo rm -f < "$manifest"
+            fi
+          done
+          cmake -S . -B "build-$CRYPTO" -DCRYPTO_BACKEND="$CRYPTO" -DWITH_RUBY=OFF
+          cmake --build "build-$CRYPTO" --parallel
+          ctest --test-dir "build-$CRYPTO" --output-on-failure
+          sudo cmake --install "build-$CRYPTO"
+          # dislocker-find needs the Ruby bindings, which are disabled on macOS
           for bin in dislocker dislocker-fuse dislocker-file dislocker-metadata dislocker-bek; do
             "$bin" -h
           done
           for page in dislocker dislocker-fuse dislocker-file; do
             man -w "$page"
           done
+
+      - name: Build, test and install (openssl)
+        # Check this backend even when the other one fails
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CRYPTO: openssl
+          CMAKE_PREFIX_PATH: ${{ steps.deps.outputs.openssl }}
+        run: *macos-check

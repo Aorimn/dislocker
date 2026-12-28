@@ -321,14 +321,11 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 	}
 	else
 	{
-#if 0
-		/* FIXME there is no example for this function with argc > 0 */
-		Data_Get_Struct(
-			argv[0],
-			datum_vmk_t,
-			vmk_datum
+		(void) argv;
+		rb_raise(
+			rb_eNotImpError,
+			"fvek: passing a VMK is not supported, call it without arguments"
 		);
-#endif
 	}
 
 	/* Get the FVEK */

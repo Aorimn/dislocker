@@ -25,3 +25,12 @@ target_link_libraries(crypto_tests PRIVATE ${PROJECT_NAME} dislocker_crypto_back
 
 add_test(NAME crypto_tests COMMAND crypto_tests)
 
+add_executable(volume_size_tests
+  test-volume-size.c
+)
+
+# The library's private structures are used, they have to be the same on both sides
+target_compile_definitions(volume_size_tests PRIVATE _FILE_OFFSET_BITS=64)
+target_link_libraries(volume_size_tests PRIVATE ${PROJECT_NAME} dislocker_crypto_backend)
+
+add_test(NAME volume_size_tests COMMAND volume_size_tests)

@@ -34,6 +34,10 @@
 #include "dislocker/return_values.h"
 
 
+/* Value found at the end of every valid VBR */
+#define VBR_BOOT_IDENTIFIER 0xaa55
+
+
 /**
  * Initialize data decryption keys
  *
@@ -142,8 +146,9 @@ static uint64_t get_volume_size_from_fs(dis_context_t dis_ctx)
 	void* old_vbr = NULL;
 	uint16_t sector_size = dis_ctx->io_data.sector_size;
 	uint8_t* vbr = NULL;
+	volume_header_t* header = NULL;
 
-	if(sector_size == 0)
+	if(sector_size < sizeof(volume_header_t))
 		return 0;
 
 	vbr = dis_malloc(sector_size);
@@ -159,14 +164,27 @@ static uint64_t get_volume_size_from_fs(dis_context_t dis_ctx)
 		return 0;
 	}
 
+	/*
+	 * Don't get a size out of something which isn't a VBR. This also rules out
+	 * exFAT, which has its sector size and number of sectors elsewhere.
+	 */
+	header = (volume_header_t*)vbr;
+	if(header->boot_partition_identifier != VBR_BOOT_IDENTIFIER ||
+	   header->sector_size != sector_size)
+	{
+		dis_printf(L_DEBUG, "No volume's size in the filesystem's VBR\n");
+		dis_free(vbr);
+		return 0;
+	}
+
 	old_vbr = dis_metadata_set_volume_header(dis_ctx->metadata, vbr);
 	volume_size = dis_metadata_volume_size_from_vbr(dis_ctx->metadata);
 	dis_metadata_set_volume_header(dis_ctx->metadata, old_vbr);
 
 	/*
 	 * NTFS doesn't count the backup boot sector, which sits at the very
-	 * end of the volume, in its number of sectors. Only add it if it's a
-	 * an NTFS filesystem 
+	 * end of the volume, in its number of sectors. Only add it if it's an
+	 * NTFS filesystem
 	 */
 	if(volume_size && memcmp(&vbr[3], "NTFS    ", 8) == 0)
 		volume_size += sector_size;
@@ -217,42 +235,45 @@ int prepare_crypt(dis_context_t dis_ctx)
 	}
 
 	/*
-	 * The size found in the metadata may be bigger than the volume actually is, e. g. 
-	 * when the volume was shrunk. Compare the metadata size to the actually readable size
-	 * and if its larger, try to extract the size from the decrypted filesystem VBR.
+	 * Windows doesn't update the size in the metadata when the volume is shrunk,
+	 * so it may go past the volume's end, into the next partition if the whole
+	 * disk was given. The filesystem is always shrunk along with the volume, so
+	 * use its size when it's the smaller one.
+	 * It's not used when it's bigger, as the metadata's size may legitimately be
+	 * smaller, e.g. when the encryption was paused.
 	 */
+	if(!dis_metadata_is_decrypted_state(io_data->metadata))
+		fs_volume_size = get_volume_size_from_fs(dis_ctx);
+
+	if(fs_volume_size != 0 && fs_volume_size < io_data->volume_size)
+	{
+		dis_printf(
+			L_INFO,
+			"Volume's size from the metadata (%1$#" PRIx64 " / %1$" PRIu64
+			" bytes) is bigger than the filesystem's one (%2$#" PRIx64
+			" / %2$" PRIu64 " bytes), the volume may have been shrunk after "
+			"having been encrypted. Using the filesystem's size\n",
+			io_data->volume_size,
+			fs_volume_size
+		);
+
+		io_data->volume_size = fs_volume_size;
+	}
+
+	/* Whatever the size is, don't go past what can be read */
 	readable_size = get_readable_size(dis_ctx);
 	if(readable_size != 0 && io_data->volume_size > readable_size)
 	{
 		dis_printf(
 			L_WARNING,
-			"Volume's size from the metadata (%1$#" PRIx64 " / %1$" PRIu64
-			" bytes) is bigger than the readable size of the volume (%2$#"
-			PRIx64 " / %2$" PRIu64 " bytes), the volume may have been shrunk "
-			"after having been encrypted\n",
+			"Volume's size (%1$#" PRIx64 " / %1$" PRIu64 " bytes) is bigger than "
+			"the readable size of the volume (%2$#" PRIx64 " / %2$" PRIu64
+			" bytes), truncating to the readable size to prevent I/O errors\n",
 			io_data->volume_size,
 			readable_size
 		);
 
-		fs_volume_size = get_volume_size_from_fs(dis_ctx);
-
-		/*
-		 * Fallback to the readable size if the filesystem VBR is also bigger.
-		 */
-		if(fs_volume_size != 0 && fs_volume_size <= readable_size)
-			io_data->volume_size = fs_volume_size;
-		else
-			dis_printf(
-				L_WARNING,
-				"Volume's size from the decrypted filesystems VBR (%1$#" PRIx64 " / %1$" PRIu64
-				" bytes) is bigger than the readable size of the volume (%2$#"
-				PRIx64 " / %2$" PRIu64 " bytes), truncating to the readable size "
-				"to prevent I/O errors\n",
-				fs_volume_size,
-				readable_size
-			);
-
-			io_data->volume_size = readable_size;
+		io_data->volume_size = readable_size;
 	}
 
 	dis_printf(

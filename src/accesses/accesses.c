@@ -304,7 +304,7 @@ static VALUE rb_get_vmk_from_bekfile(VALUE self, VALUE rb_bekfile_path)
 	return save_ret_vmk(dis_accesses, vmk_datum);
 }
 
-static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
+static VALUE rb_get_fvek(VALUE self)
 {
 	datum_vmk_t* vmk_datum       = NULL;
 	void* fvek_datum             = NULL;
@@ -312,21 +312,10 @@ static VALUE rb_get_fvek(int argc, VALUE *argv, VALUE self)
 	datum_header_safe_t header;
 	extern VALUE dis_rb_classes[DIS_RB_CLASS_MAX];
 
-	if(argc == 0)
-	{
-		if(dis_accesses->vmk == NULL)
-			rb_raise(rb_eRuntimeError, "Didn't retrieve the VMK and none given");
+	if(dis_accesses->vmk == NULL)
+		rb_raise(rb_eRuntimeError, "Didn't retrieve the VMK");
 
-		vmk_datum = dis_accesses->vmk;
-	}
-	else
-	{
-		(void) argv;
-		rb_raise(
-			rb_eNotImpError,
-			"fvek: passing a VMK is not supported, call it without arguments"
-		);
-	}
+	vmk_datum = dis_accesses->vmk;
 
 	/* Get the FVEK */
 	if(!get_fvek(dis_accesses->metadata, vmk_datum, &fvek_datum))
@@ -436,7 +425,7 @@ void Init_accesses(VALUE rb_mDislocker)
 		rb_cDislockerAccesses,
 		"fvek",
 		rb_get_fvek,
-		-1
+		0
 	);
 }
 #endif /* _HAVE_RUBY */

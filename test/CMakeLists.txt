@@ -34,3 +34,13 @@ target_compile_definitions(volume_size_tests PRIVATE _FILE_OFFSET_BITS=64)
 target_link_libraries(volume_size_tests PRIVATE ${PROJECT_NAME} dislocker_crypto_backend)
 
 add_test(NAME volume_size_tests COMMAND volume_size_tests)
+
+add_executable(bekfile_tests
+  test-bekfile.c
+)
+
+# The library's private structures are used, they have to be the same on both sides
+target_compile_definitions(bekfile_tests PRIVATE _FILE_OFFSET_BITS=64)
+target_link_libraries(bekfile_tests PRIVATE ${PROJECT_NAME} dislocker_crypto_backend)
+
+add_test(NAME bekfile_tests COMMAND bekfile_tests)
